@@ -28,9 +28,15 @@ builds exactly as before.
   (LRCLK) at 44.1 kHz, as on Pico-GB.
 * **Saves.** A game with battery-backed save RAM (Zelda, Final Fantasy, ...)
   gets `<ROM file name>.sav` on the SD card, next to the ROM. It is written
-  a second after the game stops writing its save RAM (at most every 5 s), and
-  when you quit with SELECT+START. Without a card the game runs, but saves
-  are not kept.
+  a second after the game stops writing its save RAM, or after 10 s if the
+  game keeps writing it (at most every 5 s, and only when it changed), and
+  when you quit with SELECT+START. A save goes to `<name>.sav.tmp` first and
+  then replaces the old file, so a power cut while saving keeps a good copy.
+  If a save exists but can't be read, saving stays off for that session, so
+  it is never overwritten with a blank one. Without a card the game runs,
+  but saves are not kept.
+* **Unsupported games** (a mapper InfoNES doesn't know) show a red screen;
+  SELECT or START goes back to the list.
 * **ROMs** are in flash at 0x10080000 (1.5 MB of room on a 2 MB Pico): the
   boot loader copies them there from the card.
 

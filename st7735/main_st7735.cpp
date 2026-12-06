@@ -310,7 +310,6 @@ int getbuttons() { return (int)buttons(); }
 
 static uint32_t frame;
 static uint32_t quit_held;
-static bool quit_requested;
 
 void InfoNES_PadState(DWORD *pad1, DWORD *pad2, DWORD *sys)
 {
@@ -319,7 +318,6 @@ void InfoNES_PadState(DWORD *pad1, DWORD *pad2, DWORD *sys)
     *sys = 0;
     if ((v & 0x0c) == 0x0c) { /* SELECT + START */
         if (++quit_held >= 120) {
-            quit_requested = true;
             *sys = PAD_SYS_QUIT;
         }
     } else {
@@ -337,10 +335,13 @@ static const uint8_t *rom_image = (const uint8_t *)NES_ROM_ADDR;
 static uint32_t rom_bytes;
 static bool sd_mounted;
 static FATFS fs;
-static char save_path[FF_MAX_LFN + 1];
+static char save_path[FF_MAX_LFN + 1], tmp_path[FF_MAX_LFN + 5];
 static bool has_battery;
-static uint32_t sram_dirty_frame, sram_last_save_frame;
+static bool save_ok;       /* saving is allowed: card there, save read or absent */
+static uint32_t saved_hash; /* of the save RAM as it is on the card */
+static uint32_t sram_dirty_since, sram_last_write, sram_last_save_frame;
 static bool sram_dirty;
+static bool bad_mapper;
 
 static bool rom_valid()
 {
@@ -420,35 +421,61 @@ static void find_save_name()
     }
     if (!save_path[0])
         snprintf(save_path, sizeof(save_path), "NES%08lX.SAV", (unsigned long)fnv(rom_image, rom_bytes));
+    snprintf(tmp_path, sizeof(tmp_path), "%s.tmp", save_path);
     printf("save file: %s\n", save_path);
 }
 
+/* Read the save RAM. A save interrupted between writing "<name>.sav.tmp"
+ * and renaming it is picked up from the .tmp file. If a save exists but
+ * can't be read, saving stays off, so the good file is never overwritten. */
 static void load_sram()
-{
-    FIL f;
-    UINT n;
-    if (!sd_mounted || !has_battery)
-        return;
-    if (f_open(&f, save_path, FA_READ) == FR_OK) {
-        if (f_read(&f, SRAM, SRAM_SIZE, &n) == FR_OK)
-            printf("loaded %u bytes of save RAM\n", n);
-        f_close(&f);
-    }
-}
-
-static bool write_sram()
 {
     FIL f;
     UINT n = 0;
     if (!sd_mounted || !has_battery)
-        return false;
+        return;
+    const char *path = save_path;
+    FRESULT fr = f_stat(save_path, nullptr);
+    if (fr == FR_NO_FILE && f_stat(tmp_path, nullptr) == FR_OK)
+        path = tmp_path;
+    else if (fr == FR_NO_FILE) {
+        save_ok = true; /* no save yet */
+        saved_hash = fnv(SRAM, SRAM_SIZE);
+        return;
+    }
+    if (f_open(&f, path, FA_READ) == FR_OK) {
+        save_ok = f_read(&f, SRAM, SRAM_SIZE, &n) == FR_OK;
+        f_close(&f);
+    }
+    if (save_ok && path == tmp_path)
+        save_ok = f_rename(tmp_path, save_path) == FR_OK;
+    saved_hash = fnv(SRAM, SRAM_SIZE);
+    printf("save RAM <- %s: %s (%u bytes)\n", path, save_ok ? "ok" : "FAILED, saving off", n);
+}
+
+/* Write the save RAM if it changed since the last write: to "<name>.sav.tmp",
+ * then replace "<name>.sav" with it, so a power cut keeps one good copy. */
+static void write_sram()
+{
+    FIL f;
+    UINT n = 0;
+    if (!sd_mounted || !has_battery || !save_ok)
+        return;
+    uint32_t h = fnv(SRAM, SRAM_SIZE);
+    if (h == saved_hash)
+        return;
     bool ok = false;
-    if (f_open(&f, save_path, FA_CREATE_ALWAYS | FA_WRITE) == FR_OK) {
+    if (f_open(&f, tmp_path, FA_CREATE_ALWAYS | FA_WRITE) == FR_OK) {
         ok = f_write(&f, SRAM, SRAM_SIZE, &n) == FR_OK && n == SRAM_SIZE;
         ok = f_close(&f) == FR_OK && ok;
     }
+    if (ok) {
+        FRESULT fr = f_unlink(save_path);
+        ok = (fr == FR_OK || fr == FR_NO_FILE) && f_rename(tmp_path, save_path) == FR_OK;
+    }
+    if (ok)
+        saved_hash = h;
     printf("save RAM -> %s: %s\n", save_path, ok ? "ok" : "failed");
-    return ok;
 }
 
 /* ------------------------------------------------------------- frames ---- */
@@ -457,14 +484,19 @@ int __not_in_flash_func(InfoNES_LoadFrame)()
 {
     sound_flush();
     frame++;
-    /* Auto-save: a second after the game last wrote its save RAM, at most
-     * every 5 s. Takes a few tens of ms (one short pause in the sound). */
+    /* Auto-save: a second after the game last wrote its save RAM, or after
+     * 10 s if it keeps writing (some games use it as work RAM); at most every
+     * 5 s, and only if it changed. Takes a few tens of ms (a short pause in
+     * the sound). */
     if (SRAMwritten) {
         SRAMwritten = false;
+        if (!sram_dirty)
+            sram_dirty_since = frame;
         sram_dirty = true;
-        sram_dirty_frame = frame;
+        sram_last_write = frame;
     }
-    if (sram_dirty && frame - sram_dirty_frame >= 60 && frame - sram_last_save_frame >= 300) {
+    if (sram_dirty && frame - sram_last_save_frame >= 300 &&
+        (frame - sram_last_write >= 60 || frame - sram_dirty_since >= 600)) {
         sram_dirty = false;
         sram_last_save_frame = frame;
         write_sram();
@@ -477,6 +509,7 @@ int InfoNES_Menu()
     /* InfoNES_Main() calls this once, before the emulation */
     if (InfoNES_Reset() < 0) {
         printf("unsupported mapper %d\n", MapperNo);
+        bad_mapper = true;
         return -1;
     }
     return 0;
@@ -487,7 +520,9 @@ void InfoNES_Error(const char *, ...) {}
 void InfoNES_DebugPrint(const char *) {}
 void RomSelect_PreDrawLine(int) {}
 
-/* A message on a blank screen, for when there is nothing to run. */
+/* A red screen (and the reason on the serial port) when there is nothing to
+ * run: no ROM in flash, or a mapper InfoNES doesn't support. SELECT or
+ * START goes back to the loader. */
 static void show_error(const char *msg)
 {
     printf("%s\n", msg);
@@ -542,8 +577,9 @@ int main()
 
     InfoNES_Main(); /* returns after SELECT+START (PAD_SYS_QUIT) */
 
-    if (sram_dirty || quit_requested)
-        write_sram();
+    if (bad_mapper)
+        show_error("this game's mapper is not supported");
+    write_sram(); /* only if the save RAM changed */
 #ifdef HANDHELD_APP
     handheld_return_to_menu();
 #else

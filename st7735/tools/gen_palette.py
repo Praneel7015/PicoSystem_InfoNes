@@ -14,7 +14,7 @@ import math
 LO = [0.228, 0.312, 0.552, 0.880]
 HI = [0.616, 0.840, 1.100, 1.100]
 BLACK, WHITE = 0.312, 1.100
-HUE_OFFSET = 137.0  # degrees: puts hue 1 at blue, 6 at red, 10 at green
+HUE_OFFSET = 120.0  # degrees: fitted to FCEUX's default palette (hue 6 red, 10 green)
 SAT = 1.0
 
 
