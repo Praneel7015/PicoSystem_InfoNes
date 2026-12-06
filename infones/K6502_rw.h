@@ -354,7 +354,7 @@ static inline void __not_in_flash_func(K6502_Write)(WORD wAddr, BYTE byData)
         // PalTable[0x00] = PalTable[0x04] = PalTable[0x08] = PalTable[0x0c] =
         //     PalTable[0x10] = PalTable[0x14] = PalTable[0x18] = PalTable[0x1c] = NesPalette[byData] | 0x8000;
         PalTable[0x00] = PalTable[0x04] = PalTable[0x08] = PalTable[0x0c] =
-            PalTable[0x10] = PalTable[0x14] = PalTable[0x18] = PalTable[0x1c] = NesPalette[byData] & 0xFF0F;
+            PalTable[0x10] = PalTable[0x14] = PalTable[0x18] = PalTable[0x1c] = NES_MARK_BG(NesPalette[byData]);
       }
       else if (addr & 3)
       {

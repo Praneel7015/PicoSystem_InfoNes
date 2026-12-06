@@ -12,6 +12,13 @@ include(pico_sdk_import.cmake)
 project(PicoSystem_InfoNes C CXX ASM)
 pico_sdk_init()
 
+# ST7735 handheld build (Pico-GB wiring, 1.8" ST7735): see README-st7735.md
+option(ST7735 "Build for the Pico-GB handheld with an ST7735 display" OFF)
+if (ST7735)
+    include(${CMAKE_CURRENT_LIST_DIR}/st7735/st7735.cmake)
+    return()
+endif()
+
 
 add_executable(PicoSystem_InfoNes
     main.cpp

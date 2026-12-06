@@ -886,12 +886,12 @@ namespace
         int v = spr[i];
         //if (v && ((v >> 7) || (buf[i] >> 15))   
         // Are alpha bits zero? (set in K6502_rw.h)
-        if (v && ((v >> 7) || !(buf[i] & 0xF0)))
+        if (v && ((v >> 7) || NES_IS_BG(buf[i])))
         {
           buf[i] = pal[v & 0xf];
         }
         // set alpha bits back to 1
-        buf[i] |= 0xF0;
+        buf[i] = NES_UNMARK_BG(buf[i]);
       };
 
 #if 1

@@ -31,4 +31,18 @@ typedef unsigned char  BYTE;
 #define NULL  0
 #endif /* !NULL */
 
+/* The universal background colour is marked so that sprites behind the
+ * background show through it. PicoSystem (ggggbbbbaaaarrrr): alpha bits
+ * cleared. ST7735 port (palette indices): bit 15 cleared, set on every other
+ * colour. */
+#ifdef NES_BG_FLAG_BIT15
+#define NES_MARK_BG(c) ((WORD)((c) & 0x7FFF))
+#define NES_IS_BG(c) (!((c) & 0x8000))
+#define NES_UNMARK_BG(c) ((WORD)((c) | 0x8000))
+#else
+#define NES_MARK_BG(c) ((WORD)((c) & 0xFF0F))
+#define NES_IS_BG(c) (!((c) & 0xF0))
+#define NES_UNMARK_BG(c) ((WORD)((c) | 0xF0))
+#endif
+
 #endif /* !InfoNES_TYPES_H_INCLUDED */
