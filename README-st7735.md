@@ -68,10 +68,11 @@ cmake --build build-st
 | `nes_st7735` | flashing on its own; then flash a ROM to 0x10080000, e.g. `picotool load -v -t bin game.nes -o 0x10080000` |
 
 Display settings are the same as the Game Boy build's, passed with
-`-DST7735_DEFS="ST7735_MADCTL=0x68;ST7735_INVERT=1"`:
+`-DST7735_DEFS="ST7735_MADCTL=0xA8;ST7735_INVERT=1"`:
 
-* `ST7735_MADCTL=0x68` if the picture is upside down; toggle 0x08 (`0xA0`,
-  `0x60`) if red and blue are swapped.
+* `ST7735_MADCTL=0xA8` if the picture is upside down. The default, `0x68`,
+  puts the module's SD slot on top. Toggle 0x08 (`0x60`, `0xA0`) if red and
+  blue are swapped.
 * `ST7735_INVERT=1` if the colours look like a negative.
 * `ST7735_XOFF=1;ST7735_YOFF=2` if there is a line of garbage on one edge.
 
@@ -79,7 +80,7 @@ Display settings are the same as the Game Boy build's, passed with
 
 1. Flash the boot loader once (`handheld_loader.uf2` from the Pico-GB repo).
 2. Copy `NES.uf2` and your `.nes` files to the root folder of the SD card.
-3. Hold SELECT while switching on, choose a `.nes` file, press A. The loader
+3. Switch on, choose a `.nes` file from the list, press A. The loader
    installs `NES.uf2` (only the sectors that differ), copies the ROM to flash
    and starts it.
 

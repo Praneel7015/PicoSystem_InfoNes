@@ -10,7 +10,7 @@
 
 set(ST ${CMAKE_CURRENT_LIST_DIR})
 set(NES_ROM_ADDR 0x10080000 CACHE STRING "Flash address of the .nes ROM")
-set(ST7735_DEFS "" CACHE STRING "Display tuning, e.g. ST7735_MADCTL=0x68")
+set(ST7735_DEFS "" CACHE STRING "Display tuning, e.g. ST7735_MADCTL=0xA8")
 option(NES_ST7735_SQUARE "Square pixels (136x128 with bars) instead of 160x128" OFF)
 
 include(${ST}/handheld_app.cmake)
